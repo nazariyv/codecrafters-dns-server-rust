@@ -1,6 +1,113 @@
 #[allow(unused_imports)]
 use std::net::UdpSocket;
 
+pub struct DnsHeader {
+    pub packet_identifier_id: u16,
+    pub query_response_indicator_qr: bool,
+    pub operation_code_opcode: u8, // 4 bits (not 8)
+    pub authoritative_answer_aa: bool,
+    pub truncation_tc: bool,
+    pub recursion_desired: bool,
+    pub recursion_available: bool,
+    pub reserved_z: u8,          // 3 bits
+    pub response_code_rcode: u8, // 4 bits
+    pub question_count_qdcount: u16,
+    pub answer_record_count_ancount: u16,
+    pub authority_record_count_nscount: u16,
+    pub additional_record_count_arcount: u16,
+}
+
+impl DnsHeader {
+    pub fn new(
+        mut self,
+        id: u16,
+        qr: bool,
+        opcode: u8,
+        aa: bool,
+        tc: bool,
+        rec_des: bool,
+        rec_ava: bool,
+        z: u8,
+        rcode: u8,
+        qdcount: u16,
+        ancount: u16,
+        nscount: u16,
+        arcount: u16,
+    ) {
+        self.packet_identifier_id = id;
+        self.query_response_indicator_qr = qr;
+        self.operation_code_opcode = opcode;
+        self.authoritative_answer_aa = aa;
+        self.truncation_tc = tc;
+        self.recursion_desired = rec_des;
+        self.recursion_available = rec_ava;
+        self.reserved_z = z;
+        self.response_code_rcode = rcode;
+        self.question_count_qdcount = qdcount;
+        self.answer_record_count_ancount = ancount;
+        self.authority_record_count_nscount = nscount;
+        self.additional_record_count_arcount = arcount;
+    }
+
+    pub fn to_bytes(&self) -> [u8; 12] {
+        let mut bytes = [0; 12];
+
+        bytes[0..2].copy_from_slice(&self.packet_identifier_id.to_be_bytes());
+
+        // ________
+        // -_______ qr
+        // -****___ opcode
+        // -****|__ aa
+        // -****|x_ tc
+        // -****|x. rd
+        bytes[2] = (self.query_response_indicator_qr as u8) << 7
+            | (self.operation_code_opcode & 0x0F) << 3
+            | (self.authoritative_answer_aa as u8) << 2
+            | (self.truncation_tc as u8) << 1
+            | (self.recursion_desired as u8);
+
+        // ________
+        // -_______ ra
+        // -***____ z
+        //-***xxxx rcode
+        bytes[3] = (self.recursion_available as u8) << 7
+            | (self.reserved_z & 0x07) << 4
+            | (self.response_code_rcode & 0x0F);
+
+        bytes[4..6].copy_from_slice(&self.question_count_qdcount.to_be_bytes());
+        bytes[6..8].copy_from_slice(&self.answer_record_count_ancount.to_be_bytes());
+        bytes[8..10].copy_from_slice(&self.authority_record_count_nscount.to_be_bytes());
+        bytes[10..12].copy_from_slice(&self.additional_record_count_arcount.to_be_bytes());
+        bytes
+    }
+}
+
+impl Default for DnsHeader {
+    fn default() -> Self {
+        DnsHeader {
+            packet_identifier_id: 1234,
+            query_response_indicator_qr: true,
+            operation_code_opcode: 0,
+            authoritative_answer_aa: false,
+            truncation_tc: false,
+            recursion_desired: false,
+            recursion_available: false,
+            reserved_z: 0,
+            response_code_rcode: 0,
+            question_count_qdcount: 0,
+            answer_record_count_ancount: 0,
+            authority_record_count_nscount: 0,
+            additional_record_count_arcount: 0,
+        }
+    }
+}
+
+pub struct DnsMessage {
+    pub header: DnsHeader,
+    // pub question: DnsQuestion,
+    // pub answer: DnsAnswer,
+}
+
 fn main() {
     // You can use print statements as follows for debugging, they'll be visible when running tests.
     println!("Logs from your program will appear here!");
@@ -8,12 +115,13 @@ fn main() {
     // TODO: Uncomment the code below to pass the first stage
     let udp_socket = UdpSocket::bind("127.0.0.1:2053").expect("Failed to bind to address");
     let mut buf = [0; 512];
-    
+
     loop {
         match udp_socket.recv_from(&mut buf) {
             Ok((size, source)) => {
                 println!("Received {} bytes from {}", size, source);
-                let response = [];
+                // let response = [];
+                let response = DnsHeader::default().to_bytes();
                 udp_socket
                     .send_to(&response, source)
                     .expect("Failed to send response");
