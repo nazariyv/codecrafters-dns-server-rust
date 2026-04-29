@@ -14,28 +14,40 @@ fn main() {
         match udp_socket.recv_from(&mut buf) {
             Ok((size, source)) => {
                 println!("Received {} bytes from {}", size, source);
+                // 12 bytes long
                 let rcvd_dns_header = DnsHeader::from_bytes(&buf);
-                let rcvd_dns_question = DnsQuestion::from_bytes(&buf[12..]);
+                // variable length. depends on number of questions and label content
+                let rcvd_dns_questions = DnsQuestion::from_bytes(&buf, rcvd_dns_header.question_count_qdcount);
+
+                // // checking if the test is sending us qdcount, so that when I parse
+                // // the questions, I know exactly how many questions to expect
+                // // Yes - the test does send us qdcount
+                // println!("Received DNS header: {:?}", rcvd_dns_header);
 
                 let mut response = Vec::new();
 
                 let mut dns_header = DnsHeader::default();
-                dns_header.question_count_qdcount = 1; // question count
-                dns_header.answer_record_count_ancount = 1; // answer count
                 dns_header.packet_identifier_id = rcvd_dns_header.packet_identifier_id;
                 dns_header.operation_code_opcode = rcvd_dns_header.operation_code_opcode;
                 dns_header.recursion_desired = rcvd_dns_header.recursion_desired;
                 dns_header.response_code_rcode = rcvd_dns_header.response_code_rcode;
 
-                let mut dns_question = DnsQuestion::default();
-                dns_question.name = rcvd_dns_question.name.clone();
-
-                let mut dns_answer = DnsAnswer::default();
-                dns_answer.question.name = rcvd_dns_question.name;
+                dns_header.question_count_qdcount = rcvd_dns_questions.len() as u16;
+                dns_header.answer_record_count_ancount = rcvd_dns_questions.len() as u16;
 
                 response.extend_from_slice(&dns_header.to_bytes());
-                response.extend_from_slice(&dns_question.to_bytes());
-                response.extend_from_slice(&dns_answer.to_bytes());
+
+                for question in &rcvd_dns_questions {
+                    response.extend_from_slice(&question.to_bytes());
+                }
+
+                for question in &rcvd_dns_questions {
+                    let mut dns_answer = DnsAnswer::default();
+                    dns_answer.question.name = question.name.clone();
+                    dns_answer.question.type_of_record = question.type_of_record;
+                    dns_answer.question.class = question.class;
+                    response.extend_from_slice(&dns_answer.to_bytes());
+                }
 
                 udp_socket
                     .send_to(&response, source)

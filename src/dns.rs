@@ -1,3 +1,4 @@
+#[derive(Debug)]
 pub struct DnsHeader {
     pub packet_identifier_id: u16,
     pub query_response_indicator_qr: bool,
@@ -55,6 +56,7 @@ impl DnsHeader {
         let opcode = (flags >> 11) & 0b1111;
         let recursion_desired: bool = ((flags >> 8) & 1) != 0;
         // let rcode = flags & 0b1111;
+        let question_count = u16::from_be_bytes(buf[4..6].try_into().unwrap());
 
         let mut dns_header = DnsHeader::default();
         dns_header.packet_identifier_id = id;
@@ -64,6 +66,7 @@ impl DnsHeader {
             0 => 0,
             _ => 4
         };
+        dns_header.question_count_qdcount = question_count;
 
         dns_header
     }
@@ -106,33 +109,80 @@ impl DnsQuestion {
         bytes
     }
 
-    pub fn from_bytes(buf: &[u8]) -> Self {
-        let mut dns_question = DnsQuestion::default();
+    pub fn from_bytes(buf: &[u8], qdcount: u16) -> Vec<Self> {
+        let mut dns_questions = Vec::new();
+        // points at the very first <label> (which gives byte length of <content>)
+        // this is the main cursor
+        //
+        // the offsets are relative to the full buffer packet
+        let mut ptr: usize = 12;
+    
+        // compression scratch pad
+        // 0xC000 = 1100_0000_0000_0000 -> offset identifier octet
+        // 0x3FFF = 0011_1111_1111_1111 -> offset value
+        //
+        // assumption for codecrafters test:
+        // 1/ very first domain can't be compressed, so it's safe to
+        // initialize ptr to 0 offset. but in the spec, compression
+        // for first question is not forbidden
+        // another assumption is that there is no recursion in compression:
+        // 2/ i.e. this is not allowed: A → B → A
 
-        let mut name = Vec::new();
-        let mut len: usize = buf[0] as usize;
-        let mut pos: usize = 0;
+        for _ in 0..qdcount {
+            let name = read_dns_question_label(buf, &mut ptr);
 
-        while len != 0 {
-            pos += 1;
-            name.push(len as u8);
+            let type_of_record = u16::from_be_bytes(
+                buf[ptr..ptr + 2].try_into().unwrap()
+            );
+            ptr += 2;
 
-            let content = &buf[pos..(pos + len)];
-            name.extend_from_slice(content);
+            let class = u16::from_be_bytes(
+                buf[ptr..ptr + 2].try_into().unwrap()
+            );
+            ptr += 2;
 
-            pos += len;
-            len = buf[pos] as usize;
+            dns_questions.push(DnsQuestion {
+                name,
+                type_of_record,
+                class,
+            });
         }
 
-        // pushing null byte
-        name.push(0);
-
-        // type and class 1 only required here
-        // so nothing else to do here
-
-        dns_question.name = name;
-        dns_question
+        dns_questions
     }
+}
+
+pub fn read_dns_question_label(buf: &[u8], ptr: &mut usize) -> Vec<u8> {
+    let mut name = Vec::new();
+
+    loop {
+        let current_byte = buf[*ptr];
+        if current_byte == 0 {
+            name.push(0);
+            *ptr += 1;
+            break;
+        } else if current_byte & 0b1100_0000 == 0b1100_0000 {
+            // top two bits are 11, indicating compression pointer
+            let mut jump_ptr = (u16::from_be_bytes([buf[*ptr], buf[*ptr + 1]]) & 0b0011_1111_1111_1111) as usize;
+            // advance the pointer by 2 bytes (16 bits)
+            *ptr += 2;
+            let suffix = read_dns_question_label(&buf, &mut jump_ptr);
+            name.extend_from_slice(&suffix);
+            break;
+         } else {
+            // keep reading the labels
+            let len = current_byte as usize;
+            name.push(len as u8);
+            *ptr += 1;
+
+            let content = &buf[*ptr..(*ptr + len)];
+            name.extend_from_slice(content);
+
+            *ptr += len as usize;
+         }
+    };
+
+    name
 }
 
 impl Default for DnsQuestion {
@@ -176,8 +226,8 @@ impl DnsAnswer {
     }
 }
 
-pub struct DnsMessage {
-    pub header: DnsHeader,
-    pub question: DnsQuestion,
-    pub answer: DnsAnswer,
-}
+// pub struct DnsMessage {
+//     pub header: DnsHeader,
+//     pub question: DnsQuestion,
+//     pub answer: DnsAnswer,
+// }
