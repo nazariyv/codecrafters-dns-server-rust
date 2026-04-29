@@ -57,6 +57,7 @@ impl DnsHeader {
         let recursion_desired: bool = ((flags >> 8) & 1) != 0;
         // let rcode = flags & 0b1111;
         let question_count = u16::from_be_bytes(buf[4..6].try_into().unwrap());
+        let answer_count = u16::from_be_bytes(buf[6..8].try_into().unwrap());
 
         let mut dns_header = DnsHeader::default();
         dns_header.packet_identifier_id = id;
@@ -67,6 +68,7 @@ impl DnsHeader {
             _ => 4
         };
         dns_header.question_count_qdcount = question_count;
+        dns_header.answer_record_count_ancount = answer_count;
 
         dns_header
     }
@@ -198,6 +200,7 @@ impl Default for DnsQuestion {
 pub struct DnsAnswer {
     pub question: DnsQuestion,
     pub ttl: u32,
+    #[allow(dead_code)]
     pub rdlength: u16,
     pub rdata: Vec<u8>
 }
@@ -214,12 +217,61 @@ impl Default for DnsAnswer {
 }
 
 impl DnsAnswer {
+    pub fn from_bytes(buf: &[u8], qdcount: u16, ancount: u16) -> Vec<Self> {
+        let mut answers = Vec::new();
+        let mut ptr: usize = 12;
+
+        // move past question section
+        for _ in 0..qdcount {
+            let _name = read_dns_question_label(buf, &mut ptr);
+            ptr += 4; // type + class
+        }
+
+        // parse answer section
+        for _ in 0..ancount {
+            let name = read_dns_question_label(buf, &mut ptr);
+
+            let type_of_record = u16::from_be_bytes(buf[ptr..ptr + 2].try_into().unwrap());
+            ptr += 2;
+
+            let class = u16::from_be_bytes(buf[ptr..ptr + 2].try_into().unwrap());
+            ptr += 2;
+
+            let ttl = u32::from_be_bytes(buf[ptr..ptr + 4].try_into().unwrap());
+            ptr += 4;
+
+            let rdlength = u16::from_be_bytes(buf[ptr..ptr + 2].try_into().unwrap());
+            ptr += 2;
+
+            let rdata = buf[ptr..ptr + rdlength as usize].to_vec();
+            ptr += rdlength as usize;
+
+            answers.push(DnsAnswer {
+                question: DnsQuestion {
+                    name,
+                    type_of_record,
+                    class,
+                },
+                ttl,
+                rdlength,
+                rdata,
+            });
+        }
+
+        answers
+    }
+
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut bytes = Vec::new();
 
-        bytes.extend_from_slice(&self.question.to_bytes());
+        bytes.extend_from_slice(&self.question.name);
+        bytes.extend_from_slice(&self.question.type_of_record.to_be_bytes());
+        bytes.extend_from_slice(&self.question.class.to_be_bytes());
         bytes.extend_from_slice(&self.ttl.to_be_bytes());
-        bytes.extend_from_slice(&self.rdlength.to_be_bytes());
+
+        let rdlength = self.rdata.len() as u16;
+        bytes.extend_from_slice(&rdlength.to_be_bytes());
+
         bytes.extend_from_slice(&self.rdata);
 
         bytes
