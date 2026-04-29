@@ -14,12 +14,17 @@ fn main() {
         match udp_socket.recv_from(&mut buf) {
             Ok((size, source)) => {
                 println!("Received {} bytes from {}", size, source);
+                let rcvd_dns_header = DnsHeader::from_bytes(&buf);
 
                 let mut response = Vec::new();
 
                 let mut dns_header = DnsHeader::default();
                 dns_header.question_count_qdcount = 1; // question count
                 dns_header.answer_record_count_ancount = 1; // answer count
+                dns_header.packet_identifier_id = rcvd_dns_header.packet_identifier_id;
+                dns_header.operation_code_opcode = rcvd_dns_header.operation_code_opcode;
+                dns_header.recursion_desired = rcvd_dns_header.recursion_desired;
+                dns_header.response_code_rcode = rcvd_dns_header.response_code_rcode;
 
                 let dns_question = DnsQuestion::default();
                 let dns_answer = DnsAnswer::default();

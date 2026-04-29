@@ -1,5 +1,3 @@
-use std::default;
-
 pub struct DnsHeader {
     pub packet_identifier_id: u16,
     pub query_response_indicator_qr: bool,
@@ -78,6 +76,27 @@ impl DnsHeader {
         bytes[8..10].copy_from_slice(&self.authority_record_count_nscount.to_be_bytes());
         bytes[10..12].copy_from_slice(&self.additional_record_count_arcount.to_be_bytes());
         bytes
+    }
+
+    pub fn from_bytes(buf: &[u8]) -> Self {
+        let id: u16 = u16::from_be_bytes(buf[0..2].try_into().unwrap());
+        let flags = u16::from_be_bytes(buf[2..4].try_into().unwrap());
+
+        // let qr = (flags >> 15) & 1;
+        let opcode = (flags >> 11) & 0b1111;
+        let recursion_desired: bool = ((flags >> 8) & 1) != 0;
+        // let rcode = flags & 0b1111;
+
+        let mut dns_header = DnsHeader::default();
+        dns_header.packet_identifier_id = id;
+        dns_header.operation_code_opcode = opcode as u8;
+        dns_header.recursion_desired = recursion_desired;
+        dns_header.response_code_rcode = match opcode {
+            0 => 0,
+            _ => 4
+        };
+
+        dns_header
     }
 }
 
