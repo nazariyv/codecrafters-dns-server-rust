@@ -18,12 +18,15 @@ fn main() {
                 let mut response = Vec::new();
 
                 let mut dns_header = DnsHeader::default();
-                dns_header.question_count_qdcount = 1;
+                dns_header.question_count_qdcount = 1; // question count
+                dns_header.answer_record_count_ancount = 1; // answer count
 
                 let dns_question = DnsQuestion::default();
+                let dns_answer = DnsAnswer::default();
 
                 response.extend_from_slice(&dns_header.to_bytes());
                 response.extend_from_slice(&dns_question.to_bytes());
+                response.extend_from_slice(&dns_answer.to_bytes());
 
                 udp_socket
                     .send_to(&response, source)

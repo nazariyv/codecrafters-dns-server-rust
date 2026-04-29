@@ -129,8 +129,39 @@ impl Default for DnsQuestion {
     }
 }
 
+pub struct DnsAnswer {
+    pub question: DnsQuestion,
+    pub ttl: u32,
+    pub rdlength: u16,
+    pub rdata: Vec<u8>
+}
+
+impl Default for DnsAnswer {
+    fn default() -> Self {
+        DnsAnswer { 
+            question: DnsQuestion::default(),
+            ttl: 60,
+            rdlength: 4,
+            rdata: b"\x08\x08\x08\x08".to_vec()
+        }
+    }
+}
+
+impl DnsAnswer {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut bytes = Vec::new();
+
+        bytes.extend_from_slice(&self.question.to_bytes());
+        bytes.extend_from_slice(&self.ttl.to_be_bytes());
+        bytes.extend_from_slice(&self.rdlength.to_be_bytes());
+        bytes.extend_from_slice(&self.rdata);
+
+        bytes
+    }
+}
+
 pub struct DnsMessage {
     pub header: DnsHeader,
-    // pub question: DnsQuestion,
-    // pub answer: DnsAnswer,
+    pub question: DnsQuestion,
+    pub answer: DnsAnswer,
 }
