@@ -15,6 +15,7 @@ fn main() {
             Ok((size, source)) => {
                 println!("Received {} bytes from {}", size, source);
                 let rcvd_dns_header = DnsHeader::from_bytes(&buf);
+                let rcvd_dns_question = DnsQuestion::from_bytes(&buf[12..]);
 
                 let mut response = Vec::new();
 
@@ -26,8 +27,11 @@ fn main() {
                 dns_header.recursion_desired = rcvd_dns_header.recursion_desired;
                 dns_header.response_code_rcode = rcvd_dns_header.response_code_rcode;
 
-                let dns_question = DnsQuestion::default();
-                let dns_answer = DnsAnswer::default();
+                let mut dns_question = DnsQuestion::default();
+                dns_question.name = rcvd_dns_question.name.clone();
+
+                let mut dns_answer = DnsAnswer::default();
+                dns_answer.question.name = rcvd_dns_question.name;
 
                 response.extend_from_slice(&dns_header.to_bytes());
                 response.extend_from_slice(&dns_question.to_bytes());

@@ -15,37 +15,6 @@ pub struct DnsHeader {
 }
 
 impl DnsHeader {
-    pub fn new(
-        mut self,
-        id: u16,
-        qr: bool,
-        opcode: u8,
-        aa: bool,
-        tc: bool,
-        rec_des: bool,
-        rec_ava: bool,
-        z: u8,
-        rcode: u8,
-        qdcount: u16,
-        ancount: u16,
-        nscount: u16,
-        arcount: u16,
-    ) {
-        self.packet_identifier_id = id;
-        self.query_response_indicator_qr = qr;
-        self.operation_code_opcode = opcode;
-        self.authoritative_answer_aa = aa;
-        self.truncation_tc = tc;
-        self.recursion_desired = rec_des;
-        self.recursion_available = rec_ava;
-        self.reserved_z = z;
-        self.response_code_rcode = rcode;
-        self.question_count_qdcount = qdcount;
-        self.answer_record_count_ancount = ancount;
-        self.authority_record_count_nscount = nscount;
-        self.additional_record_count_arcount = arcount;
-    }
-
     pub fn to_bytes(&self) -> [u8; 12] {
         let mut bytes = [0; 12];
 
@@ -135,6 +104,34 @@ impl DnsQuestion {
         bytes.extend_from_slice(&self.class.to_be_bytes());
 
         bytes
+    }
+
+    pub fn from_bytes(buf: &[u8]) -> Self {
+        let mut dns_question = DnsQuestion::default();
+
+        let mut name = Vec::new();
+        let mut len: usize = buf[0] as usize;
+        let mut pos: usize = 0;
+
+        while len != 0 {
+            pos += 1;
+            name.push(len as u8);
+
+            let content = &buf[pos..(pos + len)];
+            name.extend_from_slice(content);
+
+            pos += len;
+            len = buf[pos] as usize;
+        }
+
+        // pushing null byte
+        name.push(0);
+
+        // type and class 1 only required here
+        // so nothing else to do here
+
+        dns_question.name = name;
+        dns_question
     }
 }
 
